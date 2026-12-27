@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-**Live Demo:** `<add-render-url-after-deploy>`
+**Live Demo:** `https://krikbuzz-sgnj.onrender.com`
 
 A real-time, mobile-first cricket match centre built with **Node.js + Express + `ws`**, **PostgreSQL + Prisma**, **Redis Pub/Sub**, **React + Vite + Tailwind CSS**, and **grounded AI**. Features live ball-by-ball commentary, 11-player cricket rules (two batters at the crease, strike/bowler rotation, CRR/RRR, Manhattan chart, full scorecard), over predictions with live leaderboard, moderated fan chat, and grounded AI Q&A.
 
