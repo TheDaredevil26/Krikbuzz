@@ -59,11 +59,8 @@ export default function ScorecardTab({ match, balls }) {
   const nonStrikerName = scoreboard.nonStriker?.name;
   const currentBowlerName = scoreboard.currentBowler?.name;
 
-  const orderedBatters = useMemo(() => {
-    const active = scoreboard.batterTable.filter((b) => !b.out);
-    const out = scoreboard.batterTable.filter((b) => b.out);
-    return [...active, ...out];
-  }, [scoreboard.batterTable]);
+  // Keep strict FIFO batting order (openers first, then each incoming batter)
+  const orderedBatters = scoreboard.batterTable;
 
   return (
     <div className="space-y-4 animate-view-enter">

@@ -32,7 +32,10 @@ function computeScoreboard(balls = [], options = {}) {
   const bowlersMap = new Map();
   const fallOfWickets = [];
   const bowlerOverOrder = [];
+  const oversMap = new Map();
   let lastWicket = null;
+  let partnershipRuns = 0;
+  let partnershipBalls = 0;
 
   let striker = lineup ? lineup[0] : null;
   let nonStriker = lineup ? lineup[1] : null;
@@ -71,6 +74,17 @@ function computeScoreboard(balls = [], options = {}) {
     if (isLegal) {
       legalBalls += 1;
     }
+
+    const overIdx = Number(ball.over ?? Math.floor(Math.max(0, legalBalls - 1) / 6));
+    if (!oversMap.has(overIdx)) {
+      oversMap.set(overIdx, { over: overIdx, runs: 0, wickets: 0 });
+    }
+    const oStat = oversMap.get(overIdx);
+    oStat.runs += totalBallRuns;
+    if (isWicket) oStat.wickets += 1;
+
+    partnershipRuns += totalBallRuns;
+    if (isLegal) partnershipBalls += 1;
 
     const oversSoFar = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
     const batterName = ball.batter || striker || 'Unknown Batter';
@@ -126,6 +140,8 @@ function computeScoreboard(balls = [], options = {}) {
         teamScoreAtFall,
         over: oversSoFar,
       };
+      partnershipRuns = 0;
+      partnershipBalls = 0;
 
       if (lineup && nextBatterIdx < lineup.length) {
         const incoming = lineup[nextBatterIdx];
@@ -308,6 +324,11 @@ function computeScoreboard(balls = [], options = {}) {
     currentBowler,
     activeBowlers,
     lastWicket,
+    partnership: {
+      runs: partnershipRuns,
+      balls: partnershipBalls,
+    },
+    overByOver: Array.from(oversMap.values()).sort((a, b) => a.over - b.over),
     batterTable,
     bowlerTable,
     yetToBat,

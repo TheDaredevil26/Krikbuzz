@@ -1,11 +1,14 @@
 import React from 'react';
 import { getBallBadge } from '../utils/ballStyle';
+import ManhattanChart from './ManhattanChart';
 
 export default function LiveFeedTab({ balls, scoreboard, inningsSummary }) {
   const recentBalls = [...balls].reverse().slice(0, 30);
   const currentBatters = scoreboard.currentBatters || [];
   const activeBowlers = scoreboard.activeBowlers || [];
   const lastWicket = scoreboard.lastWicket;
+  const partnership = scoreboard.partnership || { runs: 0, balls: 0 };
+  const overByOver = scoreboard.overByOver || [];
 
   return (
     <div className="space-y-4 animate-view-enter">
@@ -132,26 +135,52 @@ export default function LiveFeedTab({ balls, scoreboard, inningsSummary }) {
         </div>
       </div>
 
-      {/* Last Out Batsman Box */}
-      {lastWicket && (
+      {/* Current Partnership & Last Out Batsman Box */}
+      <div className="grid gap-3 sm:grid-cols-2">
         <section
-          aria-label="Last Wicket"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 shadow-sm"
+          aria-label="Current Partnership"
+          className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm"
         >
-          <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">
-            <span className="rounded-md bg-rose-600 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-white">
-              Last Wicket
-            </span>
-            <span className="font-semibold text-slate-900 tabular-nums">
-              {lastWicket.batter} {lastWicket.runs} ({lastWicket.balls})
-            </span>
-            <span className="text-slate-600">{lastWicket.dismissal}</span>
-          </div>
-          <span className="text-sm font-medium text-rose-900 tabular-nums">
-            {lastWicket.teamScoreAtFall} ({lastWicket.over} ov)
+          <span className="text-sm font-bold uppercase tracking-wider text-slate-500">
+            Partnership
+          </span>
+          <span className="text-base font-bold text-slate-900 tabular-nums">
+            {partnership.runs} ({partnership.balls} balls)
           </span>
         </section>
-      )}
+
+        {lastWicket ? (
+          <section
+            aria-label="Last Wicket"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">
+              <span className="rounded-md bg-rose-600 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-white">
+                Last Wicket
+              </span>
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {lastWicket.batter} {lastWicket.runs} ({lastWicket.balls})
+              </span>
+              <span className="text-sm text-slate-600">{lastWicket.dismissal}</span>
+            </div>
+            <span className="text-sm font-medium text-rose-900 tabular-nums">
+              {lastWicket.teamScoreAtFall} ({lastWicket.over})
+            </span>
+          </section>
+        ) : (
+          <section
+            aria-label="Last Wicket"
+            className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm"
+          >
+            <span className="text-sm font-bold uppercase tracking-wider text-slate-500">
+              Last Wicket
+            </span>
+            <span className="text-sm text-slate-400">No wickets fallen yet</span>
+          </section>
+        )}
+      </div>
+
+      <ManhattanChart overByOver={overByOver} />
 
       {/* Ball-by-ball timeline */}
       <section

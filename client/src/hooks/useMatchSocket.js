@@ -33,6 +33,8 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
   const [loading, setLoading] = useState(Boolean(matchId));
   const [error, setError] = useState(null);
   const [wicketAlert, setWicketAlert] = useState(null);
+  const [eventPulse, setEventPulse] = useState(null); // { label: 'FOUR!'|'SIX!'|'WICKET!', tone: 'emerald'|'indigo'|'crimson' }
+  const [syncLatencyMs, setSyncLatencyMs] = useState(null);
   const [wsEpoch, setWsEpoch] = useState(0);
 
   const lastSeqRef = useRef(0);
@@ -59,6 +61,8 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
     setBalls(cached?.balls || []);
     setChatMessages([]);
     setInningsSummary(null);
+    setEventPulse(null);
+    setSyncLatencyMs(null);
     setStatus('Syncing');
     setLoading(!cached);
     setError(null);
@@ -205,7 +209,29 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
           const msg = JSON.parse(event.data);
           if (msg.type === 'ball') {
             const ballObj = msg.ball || msg;
+            const isNew = !seenSeqsRef.current.has(ballObj.seq);
             mergeBall(ballObj);
+
+            if (typeof msg.emittedAt === 'number') {
+              const latency = Math.max(0, Date.now() - msg.emittedAt);
+              setSyncLatencyMs(latency);
+            }
+
+            if (isNew) {
+              let pulse = null;
+              if (ballObj.isWicket) {
+                pulse = { label: 'WICKET!', tone: 'crimson' };
+              } else if (ballObj.runs === 6) {
+                pulse = { label: 'SIX!', tone: 'indigo' };
+              } else if (ballObj.runs === 4) {
+                pulse = { label: 'FOUR!', tone: 'emerald' };
+              }
+              if (pulse) {
+                setEventPulse(pulse);
+                setTimeout(() => setEventPulse(null), 1500);
+              }
+            }
+
             setMatch((prev) =>
               prev
                 ? {
@@ -287,5 +313,7 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
     loading,
     error,
     wicketAlert,
+    eventPulse,
+    syncLatencyMs,
   };
 }

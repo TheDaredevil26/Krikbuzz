@@ -31,6 +31,18 @@ async function startServer() {
     }
   });
 
+  async function shutdown(signal) {
+    console.log(`[shutdown] Received ${signal}, closing server gracefully...`);
+    simulator.stopDemoLoop();
+    await wsHub.close();
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+    process.exit(0);
+  }
+
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+
   return { server, wsHub, simulator, prisma };
 }
 

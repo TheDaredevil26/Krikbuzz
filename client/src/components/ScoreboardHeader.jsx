@@ -19,6 +19,8 @@ export default function ScoreboardHeader({
   matchResult,
   recentBalls = [],
   status,
+  eventPulse,
+  syncLatencyMs,
   user,
   wicketNotifications,
   onToggleNotifications,
@@ -127,6 +129,19 @@ export default function ScoreboardHeader({
               <span className="text-lg font-semibold text-slate-300 tabular-nums sm:text-xl">
                 ({scoreboard.overs} ov)
               </span>
+              {eventPulse && (
+                <span
+                  className={`rounded-full px-3 py-0.5 text-sm font-extrabold tracking-wide shadow-sm animate-ball-enter ${
+                    eventPulse.tone === 'crimson'
+                      ? 'bg-red-600 text-white'
+                      : eventPulse.tone === 'indigo'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-emerald-500 text-slate-950'
+                  }`}
+                >
+                  {eventPulse.label}
+                </span>
+              )}
             </div>
 
             {/* Two Active Batters & Current Bowler */}
@@ -184,6 +199,12 @@ export default function ScoreboardHeader({
                   </span>
                 )}
               </span>
+
+              {!isCompleted && status === 'Live' && syncLatencyMs !== null && (
+                <span className="text-xs font-medium text-slate-400 tabular-nums">
+                  Synced • {syncLatencyMs}ms
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">

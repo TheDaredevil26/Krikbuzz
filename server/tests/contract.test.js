@@ -49,11 +49,16 @@ describe('REST API Contract', () => {
     assert.deepEqual(await res.json(), { status: 'ok' });
   });
 
-  it('POST /api/auth/signup and POST /api/auth/login return JWT and user', async () => {
+  it('POST /api/auth/signup and POST /api/auth/login return JWT and user (ignoring role escalation)', async () => {
     const signup = await fetch(`${baseUrl}/api/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'newfan@krikbuzz.live', password: 'secret', name: 'New Fan' }),
+      body: JSON.stringify({
+        email: 'newfan@krikbuzz.live',
+        password: 'secret',
+        name: 'New Fan',
+        role: 'ADMIN',
+      }),
     });
     assert.equal(signup.status, 201);
     const signupBody = await signup.json();

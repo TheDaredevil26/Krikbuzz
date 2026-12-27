@@ -56,28 +56,33 @@ describe('WebSocket Load & Reconnect Replay', () => {
     const start = Date.now();
     const ball = await simulator.simulateNextBall('demo');
 
-    // Wait until all 50 clients receive seq === ball.seq
-    await Promise.all(
+    // Measure per-client delivery latency across all 50 clients
+    const latencies = await Promise.all(
       clients.map(
         ({ received }) =>
           new Promise((resolve, reject) => {
             const deadline = Date.now() + 1000;
             const check = () => {
               if (received.some((m) => m.type === 'ball' && m.seq === ball.seq)) {
-                return resolve();
+                return resolve(Date.now() - start);
               }
               if (Date.now() > deadline) {
                 return reject(new Error('Timed out waiting for WS fan-out within 1s'));
               }
-              setTimeout(check, 10);
+              setTimeout(check, 5);
             };
             check();
           })
       )
     );
 
-    const elapsedMs = Date.now() - start;
-    assert.ok(elapsedMs < 1000, `Expected < 1000ms fan-out, got ${elapsedMs}ms`);
+    const sorted = [...latencies].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)];
+    const p95 = sorted[Math.floor(sorted.length * 0.95)];
+    const maxLatency = sorted[sorted.length - 1];
+    console.log(`[ws-load] 50-client fan-out latency: p50=${p50}ms, p95=${p95}ms, max=${maxLatency}ms`);
+
+    assert.ok(maxLatency < 1000, `Expected < 1000ms fan-out, got ${maxLatency}ms`);
 
     for (const { ws } of clients) {
       ws.close();

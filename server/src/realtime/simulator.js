@@ -152,6 +152,7 @@ function createSimulator(prisma, wsHub) {
       wsHub.broadcast(matchId, {
         type: 'ball',
         seq: ball.seq,
+        emittedAt: Date.now(),
         ball,
       });
 

@@ -61,6 +61,8 @@ export default function App() {
     loading,
     error,
     wicketAlert,
+    eventPulse,
+    syncLatencyMs,
   } = useMatchSocket(selectedMatchId, { wicketNotifications });
 
   // Default COMPLETED matches to the Full Scorecard view
@@ -178,6 +180,8 @@ export default function App() {
             matchResult={matchResult}
             recentBalls={currentCycleBalls}
             status={status}
+            eventPulse={eventPulse}
+            syncLatencyMs={syncLatencyMs}
             user={user}
             wicketNotifications={wicketNotifications}
             onToggleNotifications={handleToggleNotifications}
