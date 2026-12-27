@@ -34,30 +34,30 @@ export default function ChatTab({ matchId, messages, user, token, onOpenAuth }) 
   return (
     <section className="flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm animate-view-enter">
       <div className="border-b border-slate-100 px-4 py-3">
-        <h2 className="text-sm font-bold text-slate-900">Live Fan Chat</h2>
-        <p className="text-xs text-slate-500">
+        <h2 className="text-base font-bold text-slate-900">Live Fan Chat</h2>
+        <p className="text-sm text-slate-500">
           AI-moderated • Rate limit: 5 messages / 10 seconds
         </p>
       </div>
 
       <div className="max-h-96 min-h-[14rem] space-y-2.5 overflow-y-auto p-4">
         {messages.length === 0 ? (
-          <p className="text-center text-sm text-slate-500">
+          <p className="text-center text-base text-slate-500">
             No messages yet. Say hello to fellow fans!
           </p>
         ) : (
           messages.map((m) => (
             <div
               key={m.id}
-              className="rounded-xl bg-slate-50 px-3 py-2 animate-ball-enter"
+              className="rounded-xl bg-slate-50 px-3.5 py-2.5 animate-ball-enter"
             >
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-slate-800">{m.userName}</span>
                 <span className="text-slate-400 tabular-nums">
                   {m.createdAt ? new Date(m.createdAt).toLocaleTimeString() : ''}
                 </span>
               </div>
-              <p className="mt-0.5 text-sm text-slate-700">{m.text}</p>
+              <p className="mt-1 text-base text-slate-700">{m.text}</p>
             </div>
           ))
         )}

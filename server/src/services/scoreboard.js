@@ -10,8 +10,7 @@ const DISMISSAL_TEMPLATES = [
 /**
  * Pure scoreboard computation from an array of ball deliveries.
  * Counts legal balls only (`isLegal === true`) for overs and run rate.
- * When `options.lineup` (11-player array) is provided, tracks striker,
- * nonStriker, strike rotation, dismissal text, and yetToBat.
+ * Exposes currentBatters, activeBowlers, lastWicket, crr, rrr, and extrasTotal.
  *
  * @param {Array<Object>} balls
  * @param {Object} [options]
@@ -32,6 +31,8 @@ function computeScoreboard(balls = [], options = {}) {
   const battersMap = new Map();
   const bowlersMap = new Map();
   const fallOfWickets = [];
+  const bowlerOverOrder = [];
+  let lastWicket = null;
 
   let striker = lineup ? lineup[0] : null;
   let nonStriker = lineup ? lineup[1] : null;
@@ -75,6 +76,10 @@ function computeScoreboard(balls = [], options = {}) {
     const batterName = ball.batter || striker || 'Unknown Batter';
     const bowlerName = ball.bowler || 'Unknown Bowler';
 
+    if (bowlerOverOrder[bowlerOverOrder.length - 1] !== bowlerName) {
+      bowlerOverOrder.push(bowlerName);
+    }
+
     if (!battersMap.has(batterName)) {
       battersMap.set(batterName, {
         name: batterName,
@@ -96,18 +101,31 @@ function computeScoreboard(balls = [], options = {}) {
       if (batRuns === 4) bStat.fours += 1;
       if (batRuns === 6) bStat.sixes += 1;
     }
+    bStat.strikeRate =
+      bStat.balls > 0 ? Number(((bStat.runs / bStat.balls) * 100).toFixed(2)) : 0;
 
     if (isWicket) {
       bStat.out = true;
       const tmpl = DISMISSAL_TEMPLATES[(wickets - 1) % DISMISSAL_TEMPLATES.length];
-      bStat.dismissal = tmpl(bowlerName, fielders, wickets);
+      const dismissalText = tmpl(bowlerName, fielders, wickets);
+      bStat.dismissal = dismissalText;
+      const teamScoreAtFall = `${runs}/${wickets}`;
       fallOfWickets.push({
         wicketNumber: wickets,
-        score: `${runs}/${wickets}`,
+        score: teamScoreAtFall,
         over: oversSoFar,
         batter: batterName,
         bowler: bowlerName,
       });
+      lastWicket = {
+        batter: batterName,
+        runs: bStat.runs,
+        balls: bStat.balls,
+        bowler: bowlerName,
+        dismissal: dismissalText,
+        teamScoreAtFall,
+        over: oversSoFar,
+      };
 
       if (lineup && nextBatterIdx < lineup.length) {
         const incoming = lineup[nextBatterIdx];
@@ -131,7 +149,6 @@ function computeScoreboard(balls = [], options = {}) {
         }
       }
     } else if (lineup) {
-      // Strike rotation on odd runs (bat, bye, leg-bye, or running on NB)
       const runningRuns =
         ball.extraType === 'B' || ball.extraType === 'LB' ? extraRuns : batRuns;
       if (runningRuns % 2 === 1 && striker && nonStriker) {
@@ -140,9 +157,6 @@ function computeScoreboard(balls = [], options = {}) {
         nonStriker = tmp;
       }
     }
-
-    bStat.strikeRate =
-      bStat.balls > 0 ? Number(((bStat.runs / bStat.balls) * 100).toFixed(2)) : 0;
 
     // Bowler stats
     if (!bowlersMap.has(bowlerName)) {
@@ -171,7 +185,6 @@ function computeScoreboard(balls = [], options = {}) {
         ? Number(((bwStat.runsConceded / bwStat.legalBalls) * 6).toFixed(2))
         : 0;
 
-    // End of over strike rotation after 6th legal ball
     if (lineup && isLegal && legalBalls > 0 && legalBalls % 6 === 0 && striker && nonStriker) {
       const tmp = striker;
       striker = nonStriker;
@@ -181,17 +194,93 @@ function computeScoreboard(balls = [], options = {}) {
 
   const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
   const runRate = legalBalls > 0 ? Number(((runs / legalBalls) * 6).toFixed(2)) : 0;
+  const crr = runRate;
+
+  // Required Run Rate (only when chasing in Innings 2 while live & runs < target)
+  const target = typeof options.target === 'number' ? options.target : null;
+  const totalInningsLegalBalls =
+    typeof options.totalInningsLegalBalls === 'number' ? options.totalInningsLegalBalls : 0;
+  const isCompleted = Boolean(options.isCompleted);
+
+  let runsNeeded = null;
+  let ballsRemaining = null;
+  let rrr = null;
+
+  if (target !== null && !isCompleted && runs < target && totalInningsLegalBalls > 0) {
+    runsNeeded = Math.max(0, target - runs);
+    ballsRemaining = Math.max(0, totalInningsLegalBalls - legalBalls);
+    rrr =
+      ballsRemaining > 0 && runsNeeded > 0
+        ? Number(((runsNeeded / ballsRemaining) * 6).toFixed(2))
+        : null;
+  }
 
   const batterTable = Array.from(battersMap.values());
   const bowlerTable = Array.from(bowlersMap.values());
-  const yetToBat = lineup
-    ? lineup.filter((name) => !battersMap.has(name))
-    : [];
+  const yetToBat = lineup ? lineup.filter((name) => !battersMap.has(name)) : [];
 
   const strikerStats = striker ? battersMap.get(striker) || null : null;
   const nonStrikerStats = nonStriker ? battersMap.get(nonStriker) || null : null;
+
+  const currentBatters = [];
+  if (wickets < 10) {
+    if (strikerStats && !strikerStats.out) {
+      currentBatters.push({
+        name: strikerStats.name,
+        runs: strikerStats.runs,
+        balls: strikerStats.balls,
+        fours: strikerStats.fours,
+        sixes: strikerStats.sixes,
+        strikeRate: strikerStats.strikeRate,
+        isStriker: true,
+      });
+    }
+    if (nonStrikerStats && !nonStrikerStats.out && nonStrikerStats.name !== strikerStats?.name) {
+      currentBatters.push({
+        name: nonStrikerStats.name,
+        runs: nonStrikerStats.runs,
+        balls: nonStrikerStats.balls,
+        fours: nonStrikerStats.fours,
+        sixes: nonStrikerStats.sixes,
+        strikeRate: nonStrikerStats.strikeRate,
+        isStriker: false,
+      });
+    }
+  }
+
+  const currentBowlerName =
+    bowlerOverOrder.length > 0 ? bowlerOverOrder[bowlerOverOrder.length - 1] : null;
+  const prevBowlerName =
+    bowlerOverOrder.length > 1 ? bowlerOverOrder[bowlerOverOrder.length - 2] : null;
+
+  const activeBowlers = [];
+  if (currentBowlerName && bowlersMap.has(currentBowlerName)) {
+    const bw = bowlersMap.get(currentBowlerName);
+    activeBowlers.push({
+      name: bw.name,
+      overs: bw.overs,
+      runs: bw.runsConceded,
+      wickets: bw.wickets,
+      economy: bw.economy,
+      isCurrent: true,
+    });
+  }
+  if (prevBowlerName && prevBowlerName !== currentBowlerName && bowlersMap.has(prevBowlerName)) {
+    const bw = bowlersMap.get(prevBowlerName);
+    activeBowlers.push({
+      name: bw.name,
+      overs: bw.overs,
+      runs: bw.runsConceded,
+      wickets: bw.wickets,
+      economy: bw.economy,
+      isCurrent: false,
+    });
+  }
+
   const currentBowler =
-    balls.length > 0 ? bowlersMap.get(balls[balls.length - 1].bowler) || null : null;
+    currentBowlerName && bowlersMap.has(currentBowlerName)
+      ? bowlersMap.get(currentBowlerName)
+      : null;
 
   return {
     runs,
@@ -199,13 +288,26 @@ function computeScoreboard(balls = [], options = {}) {
     legalBalls,
     overs,
     runRate,
+    crr,
+    rrr,
+    target,
+    runsNeeded,
+    ballsRemaining,
+    extrasTotal,
     extras: {
       total: extrasTotal,
+      wd: extrasByType.WD,
+      nb: extrasByType.NB,
+      lb: extrasByType.LB,
+      b: extrasByType.B,
       ...extrasByType,
     },
     striker: strikerStats,
     nonStriker: nonStrikerStats,
+    currentBatters,
     currentBowler,
+    activeBowlers,
+    lastWicket,
     batterTable,
     bowlerTable,
     yetToBat,
@@ -234,10 +336,10 @@ function computeMatchResult(match, inn1Score, inn2Score) {
 
 /**
  * Build a deterministic, grounded JSON fact snapshot from match + balls.
- * Includes full innings 1 & innings 2 stats and final match result when completed.
  */
 function buildFactSnapshot(balls = [], match = null) {
   const matchId = match?.id || 'demo';
+  const oversLimit = getMatchOversLimit(matchId);
   const roster1 = getInningsRoster(matchId, 1);
   const roster2 = getInningsRoster(matchId, 2);
 
@@ -251,11 +353,19 @@ function buildFactSnapshot(balls = [], match = null) {
           fielders: roster2.batters,
         })
       : null;
+
+  const target = innings1 && ((match?.currentInnings || 1) === 2 || match?.status === 'COMPLETED')
+    ? innings1.runs + 1
+    : null;
+
   const innings2 =
     innings2Balls.length > 0
       ? computeScoreboard(innings2Balls, {
           lineup: roster2.batters,
           fielders: roster1.batters,
+          target,
+          totalInningsLegalBalls: oversLimit * 6,
+          isCompleted: match?.status === 'COMPLETED',
         })
       : null;
 
@@ -284,9 +394,6 @@ function buildFactSnapshot(balls = [], match = null) {
         )[0]
       : null;
 
-  const target = innings1 && (currentInnings === 2 || match?.status === 'COMPLETED')
-    ? innings1.runs + 1
-    : null;
   const result = computeMatchResult(match, innings1, innings2);
   const lastBall = balls.length > 0 ? balls[balls.length - 1] : null;
 
@@ -300,7 +407,7 @@ function buildFactSnapshot(balls = [], match = null) {
           status: match.status,
           currentInnings: match.currentInnings,
           currentOver: match.currentOver,
-          oversPerInnings: getMatchOversLimit(matchId),
+          oversPerInnings: oversLimit,
         }
       : null,
     totalDeliveries: balls.length,
@@ -313,7 +420,15 @@ function buildFactSnapshot(balls = [], match = null) {
       overs: activeScoreboard.overs,
       legalBalls: activeScoreboard.legalBalls,
       runRate: activeScoreboard.runRate,
+      crr: activeScoreboard.crr,
+      rrr: activeScoreboard.rrr,
+      runsNeeded: activeScoreboard.runsNeeded,
+      ballsRemaining: activeScoreboard.ballsRemaining,
+      extrasTotal: activeScoreboard.extrasTotal,
       extras: activeScoreboard.extras,
+      currentBatters: activeScoreboard.currentBatters,
+      activeBowlers: activeScoreboard.activeBowlers,
+      lastWicket: activeScoreboard.lastWicket,
     },
     innings1,
     innings2,

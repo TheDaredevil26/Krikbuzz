@@ -78,8 +78,8 @@ export default function AskTab({ matchId }) {
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm animate-view-enter">
       <div>
-        <h2 className="text-sm font-bold text-slate-900">Ask the Match (Grounded AI)</h2>
-        <p className="text-xs text-slate-500">
+        <h2 className="text-base font-bold text-slate-900">Ask the Match (Grounded AI)</h2>
+        <p className="text-sm text-slate-500">
           Answers are strictly grounded in live PostgreSQL match stats—no hallucinated numbers.
         </p>
       </div>
@@ -91,7 +91,7 @@ export default function AskTab({ matchId }) {
             type="button"
             onClick={() => submitQuestion(sq)}
             disabled={loading}
-            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
             {sq}
           </button>
@@ -144,14 +144,14 @@ export default function AskTab({ matchId }) {
       )}
 
       {history.length > 0 && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {history.map((item, idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-slate-100 bg-slate-50 p-3 animate-ball-enter"
+              className="rounded-xl border border-slate-100 bg-slate-50 p-3.5 animate-ball-enter"
             >
-              <p className="text-xs font-semibold text-slate-500">Q: {item.question}</p>
-              <p className="mt-1 text-sm text-slate-900">{item.answer}</p>
+              <p className="text-sm font-semibold text-slate-500">Q: {item.question}</p>
+              <p className="mt-1 text-base text-slate-900">{item.answer}</p>
             </div>
           ))}
         </div>

@@ -174,47 +174,51 @@ export default function LandingPage({
                       </h3>
 
                       {/* Both teams & scores */}
-                      <div className="mt-3.5 space-y-2">
+                      <div className="mt-3.5 space-y-2.5">
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             <span
-                              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-extrabold ${
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-extrabold ${
                                 TEAM_COLORS[match.teamA] || 'bg-slate-800 text-white'
                               }`}
                             >
                               {match.teamA}
                             </span>
-                            <span className="text-sm font-semibold text-slate-800">{match.teamA}</span>
+                            <span className="text-base font-semibold text-slate-800 sm:text-lg">
+                              {match.teamA}
+                            </span>
                           </div>
-                          <span className="text-base font-extrabold text-slate-900 tabular-nums">
+                          <span className="text-2xl font-bold text-slate-900 tabular-nums">
                             {inn1 ? `${inn1.runs}/${inn1.wickets}` : `${summary.runs}/${summary.wickets}`}{' '}
-                            <span className="text-xs font-medium text-slate-500">
+                            <span className="text-sm font-medium text-slate-500">
                               ({inn1 ? inn1.overs : summary.overs} ov)
                             </span>
                           </span>
                         </div>
 
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             <span
-                              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-extrabold ${
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-extrabold ${
                                 TEAM_COLORS[match.teamB] || 'bg-slate-700 text-white'
                               }`}
                             >
                               {match.teamB}
                             </span>
-                            <span className="text-sm font-semibold text-slate-800">{match.teamB}</span>
+                            <span className="text-base font-semibold text-slate-800 sm:text-lg">
+                              {match.teamB}
+                            </span>
                           </div>
-                          <span className="text-base font-extrabold text-slate-900 tabular-nums">
+                          <span className="text-2xl font-bold text-slate-900 tabular-nums">
                             {inn2 ? (
                               <>
                                 {inn2.runs}/{inn2.wickets}{' '}
-                                <span className="text-xs font-medium text-slate-500">
+                                <span className="text-sm font-medium text-slate-500">
                                   ({inn2.overs} ov)
                                 </span>
                               </>
                             ) : (
-                              <span className="text-xs font-medium text-slate-400">Yet to bat</span>
+                              <span className="text-sm font-medium text-slate-400">Yet to bat</span>
                             )}
                           </span>
                         </div>
@@ -222,12 +226,12 @@ export default function LandingPage({
 
                       {/* Result or CRR + Progress */}
                       {isCompleted && summary.result ? (
-                        <p className="mt-3 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                        <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
                           {summary.result}
                         </p>
                       ) : (
                         <>
-                          <div className="mt-3 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                          <div className="mt-3 flex items-center justify-between text-sm text-slate-500 tabular-nums">
                             <span>
                               Overs: <strong className="text-slate-800">{summary.overs}</strong> /{' '}
                               {oversLimit}.0
@@ -249,7 +253,7 @@ export default function LandingPage({
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                       <div className="flex items-center gap-1.5">
                         {(summary.recentBalls || []).length === 0 ? (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-sm text-slate-400">
                             Starting first over...
                           </span>
                         ) : (
@@ -258,7 +262,7 @@ export default function LandingPage({
                             return (
                               <span
                                 key={b.seq}
-                                className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${badge.cls}`}
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold tabular-nums ${badge.cls}`}
                               >
                                 {badge.label}
                               </span>
@@ -266,7 +270,7 @@ export default function LandingPage({
                           })
                         )}
                       </div>
-                      <span className="text-xs font-semibold text-pitch-700 group-hover:underline">
+                      <span className="text-sm font-semibold text-pitch-700 group-hover:underline">
                         {isCompleted ? 'Scorecard →' : 'Watch Live →'}
                       </span>
                     </div>

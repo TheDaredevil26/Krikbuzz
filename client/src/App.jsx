@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMatchSocket } from './hooks/useMatchSocket';
 import { computeScoreboard, computeMatchResult } from './utils/scoreboard';
-import { getInningsRoster } from './utils/rosters';
+import { getInningsRoster, getMatchOversLimit } from './utils/rosters';
 import { apiFetch } from './utils/api';
 import LandingPage from './components/LandingPage';
 import ScoreboardHeader from './components/ScoreboardHeader';
@@ -92,6 +92,7 @@ export default function App() {
     [selectedMatchId]
   );
 
+  const oversLimit = getMatchOversLimit(selectedMatchId || 'demo');
   const inn1Score = useMemo(
     () =>
       computeScoreboard(inn1Balls, {
@@ -105,8 +106,11 @@ export default function App() {
       computeScoreboard(inn2Balls, {
         lineup: roster2.batters,
         fielders: roster1.batters,
+        target: inn1Balls.length > 0 ? inn1Score.runs + 1 : null,
+        totalInningsLegalBalls: oversLimit * 6,
+        isCompleted: match?.status === 'COMPLETED',
       }),
-    [inn2Balls, roster1, roster2]
+    [inn2Balls, inn1Balls.length, inn1Score.runs, oversLimit, match?.status, roster1, roster2]
   );
 
   const currentCycleBalls = activeInnings === 2 ? inn2Balls : inn1Balls;

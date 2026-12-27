@@ -108,10 +108,25 @@ describe('AI moderation & grounded askTheMatch', () => {
       { seq: 2, innings: 1, over: 0, ballInOver: 2, runs: 4, extras: 0, isLegal: true, isWicket: false, batter: 'S. Gill', bowler: 'M. Starc' },
       { seq: 3, innings: 1, over: 0, ballInOver: 3, runs: 0, extras: 0, isLegal: true, isWicket: true, batter: 'S. Gill', bowler: 'M. Starc' },
     ];
-    const sb = computeScoreboard(balls, { lineup, fielders: ['T. Head'] });
+    const sb = computeScoreboard(balls, {
+      lineup,
+      fielders: ['T. Head'],
+      target: 25,
+      totalInningsLegalBalls: 18,
+    });
     assert.equal(sb.striker.name, 'V. Kohli');
     assert.equal(sb.nonStriker.name, 'R. Sharma');
     assert.deepEqual(sb.yetToBat, ['S. Yadav']);
+    assert.equal(sb.currentBatters.length, 2);
+    assert.equal(sb.currentBatters[0].isStriker, true);
+    assert.equal(sb.activeBowlers.length, 1);
+    assert.equal(sb.activeBowlers[0].isCurrent, true);
+    assert.equal(sb.lastWicket.batter, 'S. Gill');
+    assert.equal(sb.lastWicket.runs, 4);
+    assert.equal(sb.crr, 10);
+    assert.equal(sb.rrr, 8);
+    assert.equal(sb.runsNeeded, 20);
+    assert.equal(sb.ballsRemaining, 15);
 
     const completedSnapshot = buildFactSnapshot(
       [

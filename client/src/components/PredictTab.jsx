@@ -87,10 +87,10 @@ export default function PredictTab({
     <div className="space-y-4 animate-view-enter">
       <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
         <div>
-          <h2 className="text-sm font-bold text-slate-900">
+          <h2 className="text-base font-bold text-slate-900">
             Predict Next Over (Innings {targetInnings}, Over {targetOver + 1})
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-sm text-slate-500">
             Exact match: 10 pts • Adjacent bucket: 3 pts • Locks when over starts
           </p>
         </div>

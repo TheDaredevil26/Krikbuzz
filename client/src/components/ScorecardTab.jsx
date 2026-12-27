@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { computeScoreboard, computeMatchResult } from '../utils/scoreboard';
-import { getInningsRoster } from '../utils/rosters';
+import { getInningsRoster, getMatchOversLimit } from '../utils/rosters';
 
 export default function ScorecardTab({ match, balls }) {
   const matchId = match?.id || 'demo';
+  const oversLimit = getMatchOversLimit(matchId);
   const activeCycle = match?.cycle || 1;
   const activeInnings = match?.currentInnings || 1;
   const [selectedInnings, setSelectedInnings] = useState(activeInnings);
@@ -38,8 +39,11 @@ export default function ScorecardTab({ match, balls }) {
       computeScoreboard(inn2Balls, {
         lineup: roster2.batters,
         fielders: roster1.batters,
+        target: inn1Balls.length > 0 ? inn1Score.runs + 1 : null,
+        totalInningsLegalBalls: oversLimit * 6,
+        isCompleted: match?.status === 'COMPLETED',
       }),
-    [inn2Balls, roster1, roster2]
+    [inn2Balls, inn1Balls.length, inn1Score.runs, oversLimit, match?.status, roster1, roster2]
   );
 
   const matchResult = useMemo(
@@ -55,7 +59,6 @@ export default function ScorecardTab({ match, balls }) {
   const nonStrikerName = scoreboard.nonStriker?.name;
   const currentBowlerName = scoreboard.currentBowler?.name;
 
-  // Sort batters: active crease (not out) first, then dismissed
   const orderedBatters = useMemo(() => {
     const active = scoreboard.batterTable.filter((b) => !b.out);
     const out = scoreboard.batterTable.filter((b) => b.out);
@@ -65,7 +68,7 @@ export default function ScorecardTab({ match, balls }) {
   return (
     <div className="space-y-4 animate-view-enter">
       {matchResult && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 shadow-sm">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-900 shadow-sm">
           🏆 {matchResult}
         </div>
       )}
@@ -82,21 +85,21 @@ export default function ScorecardTab({ match, balls }) {
               key={inn.num}
               type="button"
               onClick={() => setSelectedInnings(inn.num)}
-              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition ${
+              className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-left transition ${
                 isSelected
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">
+                <div className="text-sm font-bold uppercase tracking-wider opacity-75">
                   Innings {inn.num} • {inn.team}
                 </div>
-                <div className="text-sm font-extrabold tabular-nums">
+                <div className="text-base font-extrabold tabular-nums">
                   {inn.score.runs}/{inn.score.wickets}
                 </div>
               </div>
-              <div className="text-right text-xs opacity-80 tabular-nums">
+              <div className="text-right text-sm opacity-80 tabular-nums">
                 <div>{inn.score.overs} ov</div>
                 <div>RR {inn.score.runRate}</div>
               </div>
@@ -106,25 +109,25 @@ export default function ScorecardTab({ match, balls }) {
       </div>
 
       {currentBalls.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-base text-slate-500 shadow-sm">
           Innings {viewingInnings} has not started yet.
         </div>
       ) : (
         <>
-          {/* Batting Table */}
+          {/* Full Batting Table */}
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600">
                 Batting — {viewingInnings === 1 ? match?.teamA || 'IND' : match?.teamB || 'AUS'}
               </h2>
-              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+              <span className="text-sm font-semibold text-slate-500 tabular-nums">
                 CRR: {scoreboard.runRate}
               </span>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-slate-100 text-[11px] uppercase tracking-wider text-slate-500">
+              <table className="w-full text-left text-sm sm:text-base">
+                <thead className="border-b border-slate-100 text-sm uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Batter</th>
                     <th className="px-2 py-2.5 font-semibold">Dismissal</th>
@@ -153,12 +156,12 @@ export default function ScorecardTab({ match, balls }) {
                             </span>
                           )}
                           {isNonStriker && match?.status !== 'COMPLETED' && (
-                            <span className="ml-1 text-[10px] font-medium text-slate-500">
+                            <span className="ml-1.5 text-sm font-medium text-slate-500">
                               (non-striker)
                             </span>
                           )}
                         </td>
-                        <td className="px-2 py-2.5 text-xs">
+                        <td className="px-2 py-2.5 text-sm">
                           {b.out ? (
                             <span className="font-medium text-slate-600">{b.dismissal}</span>
                           ) : (
@@ -187,16 +190,14 @@ export default function ScorecardTab({ match, balls }) {
               </table>
             </div>
 
-            {/* Yet to Bat */}
             {scoreboard.yetToBat.length > 0 && (
-              <div className="border-t border-slate-100 bg-white px-4 py-2.5 text-xs text-slate-600">
+              <div className="border-t border-slate-100 bg-white px-4 py-3 text-sm text-slate-600">
                 <span className="font-semibold text-slate-700">Yet to Bat: </span>
                 {scoreboard.yetToBat.join(', ')}
               </div>
             )}
 
-            {/* Extras & Total Row */}
-            <div className="divide-y divide-slate-100 border-t border-slate-200 bg-slate-50/60 text-xs sm:text-sm">
+            <div className="divide-y divide-slate-100 border-t border-slate-200 bg-slate-50/60 text-sm sm:text-base">
               <div className="flex items-center justify-between px-4 py-2.5">
                 <span className="font-medium text-slate-600">Extras</span>
                 <span className="text-slate-700 tabular-nums">
@@ -217,17 +218,17 @@ export default function ScorecardTab({ match, balls }) {
 
           {/* Fall of Wickets Strip */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600">
               Fall of Wickets
             </h3>
             {scoreboard.fallOfWickets.length === 0 ? (
-              <p className="mt-1.5 text-xs text-slate-500">No wickets have fallen yet.</p>
+              <p className="mt-1.5 text-sm text-slate-500">No wickets have fallen yet.</p>
             ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {scoreboard.fallOfWickets.map((w) => (
                   <span
                     key={w.wicketNumber}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-900 tabular-nums"
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-sm font-medium text-rose-900 tabular-nums"
                   >
                     <strong>{w.score}</strong> ({w.batter}, {w.over} ov)
                   </span>
@@ -236,17 +237,17 @@ export default function ScorecardTab({ match, balls }) {
             )}
           </section>
 
-          {/* Bowling Table */}
+          {/* Full Bowling Table */}
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600">
                 Bowling
               </h2>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-slate-100 text-[11px] uppercase tracking-wider text-slate-500">
+              <table className="w-full text-left text-sm sm:text-base">
+                <thead className="border-b border-slate-100 text-sm uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Bowler</th>
                     <th className="px-2 py-2.5 text-right font-semibold">O</th>
@@ -267,7 +268,7 @@ export default function ScorecardTab({ match, balls }) {
                         <td className="px-4 py-2.5 font-semibold text-slate-900">
                           {bw.name}
                           {isBowling && (
-                            <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">
+                            <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">
                               Bowling
                             </span>
                           )}

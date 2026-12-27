@@ -93,12 +93,7 @@ function createSimulator(prisma, wsHub) {
         },
       });
 
-      const allInningsBalls = [...inningsBallsBefore, ball];
-      const postScore = computeScoreboard(allInningsBalls, {
-        lineup: roster.batters,
-        fielders: oppositeRoster.batters,
-      });
-
+      let target = null;
       let targetReached = false;
       if (innings === 2) {
         const inn1Balls = await prisma.ball.findMany({
@@ -106,10 +101,19 @@ function createSimulator(prisma, wsHub) {
           orderBy: { seq: 'asc' },
         });
         const inn1Score = computeScoreboard(inn1Balls);
-        const target = inn1Score.runs + 1;
-        if (postScore.runs >= target) {
-          targetReached = true;
-        }
+        target = inn1Score.runs + 1;
+      }
+
+      const allInningsBalls = [...inningsBallsBefore, ball];
+      const postScore = computeScoreboard(allInningsBalls, {
+        lineup: roster.batters,
+        fielders: oppositeRoster.batters,
+        target,
+        totalInningsLegalBalls: oversLimit * 6,
+      });
+
+      if (target !== null && postScore.runs >= target) {
+        targetReached = true;
       }
 
       const overCompleted = outcome.isLegal && nextLegalCount >= 6;

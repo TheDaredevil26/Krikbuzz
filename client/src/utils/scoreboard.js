@@ -7,7 +7,6 @@ const DISMISSAL_TEMPLATES = [
 
 /**
  * Client-side pure scoreboard computation matching server/src/services/scoreboard.js.
- * Counts legal balls only (`isLegal === true`) for overs and run rate.
  */
 export function computeScoreboard(balls = [], options = {}) {
   const lineup =
@@ -25,6 +24,8 @@ export function computeScoreboard(balls = [], options = {}) {
   const battersMap = new Map();
   const bowlersMap = new Map();
   const fallOfWickets = [];
+  const bowlerOverOrder = [];
+  let lastWicket = null;
 
   let striker = lineup ? lineup[0] : null;
   let nonStriker = lineup ? lineup[1] : null;
@@ -64,6 +65,10 @@ export function computeScoreboard(balls = [], options = {}) {
     const batterName = ball.batter || striker || 'Unknown Batter';
     const bowlerName = ball.bowler || 'Unknown Bowler';
 
+    if (bowlerOverOrder[bowlerOverOrder.length - 1] !== bowlerName) {
+      bowlerOverOrder.push(bowlerName);
+    }
+
     if (!battersMap.has(batterName)) {
       battersMap.set(batterName, {
         name: batterName,
@@ -83,18 +88,31 @@ export function computeScoreboard(balls = [], options = {}) {
       if (batRuns === 4) bStat.fours += 1;
       if (batRuns === 6) bStat.sixes += 1;
     }
+    bStat.strikeRate =
+      bStat.balls > 0 ? Number(((bStat.runs / bStat.balls) * 100).toFixed(1)) : 0;
 
     if (isWicket) {
       bStat.out = true;
       const tmpl = DISMISSAL_TEMPLATES[(wickets - 1) % DISMISSAL_TEMPLATES.length];
-      bStat.dismissal = tmpl(bowlerName, fielders, wickets);
+      const dismissalText = tmpl(bowlerName, fielders, wickets);
+      bStat.dismissal = dismissalText;
+      const teamScoreAtFall = `${runs}/${wickets}`;
       fallOfWickets.push({
         wicketNumber: wickets,
-        score: `${runs}/${wickets}`,
+        score: teamScoreAtFall,
         over: oversSoFar,
         batter: batterName,
         bowler: bowlerName,
       });
+      lastWicket = {
+        batter: batterName,
+        runs: bStat.runs,
+        balls: bStat.balls,
+        bowler: bowlerName,
+        dismissal: dismissalText,
+        teamScoreAtFall,
+        over: oversSoFar,
+      };
 
       if (lineup && nextBatterIdx < lineup.length) {
         const incoming = lineup[nextBatterIdx];
@@ -127,9 +145,6 @@ export function computeScoreboard(balls = [], options = {}) {
       }
     }
 
-    bStat.strikeRate =
-      bStat.balls > 0 ? Number(((bStat.runs / bStat.balls) * 100).toFixed(1)) : 0;
-
     if (!bowlersMap.has(bowlerName)) {
       bowlersMap.set(bowlerName, {
         name: bowlerName,
@@ -161,10 +176,87 @@ export function computeScoreboard(balls = [], options = {}) {
 
   const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
   const runRate = legalBalls > 0 ? Number(((runs / legalBalls) * 6).toFixed(2)) : 0;
+  const crr = runRate;
+
+  const target = typeof options.target === 'number' ? options.target : null;
+  const totalInningsLegalBalls =
+    typeof options.totalInningsLegalBalls === 'number' ? options.totalInningsLegalBalls : 0;
+  const isCompleted = Boolean(options.isCompleted);
+
+  let runsNeeded = null;
+  let ballsRemaining = null;
+  let rrr = null;
+
+  if (target !== null && !isCompleted && runs < target && totalInningsLegalBalls > 0) {
+    runsNeeded = Math.max(0, target - runs);
+    ballsRemaining = Math.max(0, totalInningsLegalBalls - legalBalls);
+    rrr =
+      ballsRemaining > 0 && runsNeeded > 0
+        ? Number(((runsNeeded / ballsRemaining) * 6).toFixed(2))
+        : null;
+  }
 
   const batterTable = Array.from(battersMap.values());
   const bowlerTable = Array.from(bowlersMap.values());
   const yetToBat = lineup ? lineup.filter((name) => !battersMap.has(name)) : [];
+
+  const strikerStats = striker ? battersMap.get(striker) || null : null;
+  const nonStrikerStats = nonStriker ? battersMap.get(nonStriker) || null : null;
+
+  const currentBatters = [];
+  if (wickets < 10) {
+    if (strikerStats && !strikerStats.out) {
+      currentBatters.push({
+        name: strikerStats.name,
+        runs: strikerStats.runs,
+        balls: strikerStats.balls,
+        fours: strikerStats.fours,
+        sixes: strikerStats.sixes,
+        strikeRate: strikerStats.strikeRate,
+        isStriker: true,
+      });
+    }
+    if (nonStrikerStats && !nonStrikerStats.out && nonStrikerStats.name !== strikerStats?.name) {
+      currentBatters.push({
+        name: nonStrikerStats.name,
+        runs: nonStrikerStats.runs,
+        balls: nonStrikerStats.balls,
+        fours: nonStrikerStats.fours,
+        sixes: nonStrikerStats.sixes,
+        strikeRate: nonStrikerStats.strikeRate,
+        isStriker: false,
+      });
+    }
+  }
+
+  const currentBowlerName =
+    bowlerOverOrder.length > 0 ? bowlerOverOrder[bowlerOverOrder.length - 1] : null;
+  const prevBowlerName =
+    bowlerOverOrder.length > 1 ? bowlerOverOrder[bowlerOverOrder.length - 2] : null;
+
+  const activeBowlers = [];
+  if (currentBowlerName && bowlersMap.has(currentBowlerName)) {
+    const bw = bowlersMap.get(currentBowlerName);
+    activeBowlers.push({
+      name: bw.name,
+      overs: bw.overs,
+      runs: bw.runsConceded,
+      wickets: bw.wickets,
+      economy: bw.economy,
+      isCurrent: true,
+    });
+  }
+  if (prevBowlerName && prevBowlerName !== currentBowlerName && bowlersMap.has(prevBowlerName)) {
+    const bw = bowlersMap.get(prevBowlerName);
+    activeBowlers.push({
+      name: bw.name,
+      overs: bw.overs,
+      runs: bw.runsConceded,
+      wickets: bw.wickets,
+      economy: bw.economy,
+      isCurrent: false,
+    });
+  }
 
   return {
     runs,
@@ -172,15 +264,29 @@ export function computeScoreboard(balls = [], options = {}) {
     legalBalls,
     overs,
     runRate,
+    crr,
+    rrr,
+    target,
+    runsNeeded,
+    ballsRemaining,
     extrasTotal,
     extras: {
       total: extrasTotal,
+      wd: extrasByType.WD,
+      nb: extrasByType.NB,
+      lb: extrasByType.LB,
+      b: extrasByType.B,
       ...extrasByType,
     },
-    striker: striker ? battersMap.get(striker) || null : null,
-    nonStriker: nonStriker ? battersMap.get(nonStriker) || null : null,
+    striker: strikerStats,
+    nonStriker: nonStrikerStats,
+    currentBatters,
     currentBowler:
-      balls.length > 0 ? bowlersMap.get(balls[balls.length - 1].bowler) || null : null,
+      currentBowlerName && bowlersMap.has(currentBowlerName)
+        ? bowlersMap.get(currentBowlerName)
+        : null,
+    activeBowlers,
+    lastWicket,
     batterTable,
     bowlerTable,
     yetToBat,
