@@ -1,14 +1,7 @@
 const { computeScoreboard, buildFactSnapshot } = require('../services/scoreboard');
+const { getInningsRoster, getMatchOversLimit } = require('../services/rosters');
 const { scoreOverPredictions } = require('../services/predictions');
 const { generateBallCommentary, generateInningsSummary } = require('../services/ai');
-
-const OVERS_PER_INNINGS = 3;
-
-const TEAM_A_BATTERS = ['R. Sharma', 'S. Gill', 'V. Kohli', 'S. Yadav', 'H. Pandya', 'R. Jadeja'];
-const TEAM_A_BOWLERS = ['M. Starc', 'P. Cummins', 'A. Zampa'];
-
-const TEAM_B_BATTERS = ['T. Head', 'M. Marsh', 'S. Smith', 'G. Maxwell', 'M. Stoinis', 'T. David'];
-const TEAM_B_BOWLERS = ['J. Bumrah', 'M. Siraj', 'K. Yadav'];
 
 // Weighted delivery outcomes for realistic T20 simulation
 const OUTCOMES = [
@@ -49,28 +42,36 @@ function createSimulator(prisma, wsHub) {
       if (!match) {
         throw Object.assign(new Error('Match not found'), { status: 404 });
       }
+      if (match.status === 'COMPLETED') {
+        throw Object.assign(new Error('Match is already completed'), { status: 409 });
+      }
 
       const cycle = match.cycle || 1;
       const innings = match.currentInnings || 1;
       const over = match.currentOver || 0;
+      const oversLimit = getMatchOversLimit(matchId);
 
-      const overBalls = await prisma.ball.findMany({
-        where: { matchId, cycle, innings, over },
+      const roster = getInningsRoster(matchId, innings);
+      const oppositeRoster = getInningsRoster(matchId, innings === 1 ? 2 : 1);
+
+      const inningsBallsBefore = await prisma.ball.findMany({
+        where: { matchId, cycle, innings },
         orderBy: { seq: 'asc' },
       });
 
-      const legalBallsInOver = overBalls.filter((b) => b.isLegal).length;
-      const wicketsSoFar = await prisma.ball.count({
-        where: { matchId, cycle, innings, isWicket: true },
+      const preScore = computeScoreboard(inningsBallsBefore, {
+        lineup: roster.batters,
+        fielders: oppositeRoster.batters,
       });
+
+      const overBalls = inningsBallsBefore.filter((b) => b.over === over);
+      const legalBallsInOver = overBalls.filter((b) => b.isLegal).length;
 
       const outcome = pickOutcome();
       const nextLegalCount = outcome.isLegal ? legalBallsInOver + 1 : legalBallsInOver;
-      const batters = innings === 1 ? TEAM_A_BATTERS : TEAM_B_BATTERS;
-      const bowlers = innings === 1 ? TEAM_A_BOWLERS : TEAM_B_BOWLERS;
 
-      const batter = batters[Math.min(wicketsSoFar, batters.length - 1)];
-      const bowler = bowlers[over % bowlers.length];
+      const batter = preScore.striker?.name || roster.batters[0];
+      const bowler = roster.bowlers[over % roster.bowlers.length];
       const nextSeq = (match.lastSeq || 0) + 1;
 
       const ball = await prisma.ball.create({
@@ -92,10 +93,29 @@ function createSimulator(prisma, wsHub) {
         },
       });
 
+      const allInningsBalls = [...inningsBallsBefore, ball];
+      const postScore = computeScoreboard(allInningsBalls, {
+        lineup: roster.batters,
+        fielders: oppositeRoster.batters,
+      });
+
+      let targetReached = false;
+      if (innings === 2) {
+        const inn1Balls = await prisma.ball.findMany({
+          where: { matchId, cycle, innings: 1 },
+          orderBy: { seq: 'asc' },
+        });
+        const inn1Score = computeScoreboard(inn1Balls);
+        const target = inn1Score.runs + 1;
+        if (postScore.runs >= target) {
+          targetReached = true;
+        }
+      }
+
       const overCompleted = outcome.isLegal && nextLegalCount >= 6;
-      const updatedWickets = wicketsSoFar + (outcome.isWicket ? 1 : 0);
-      const inningsCompleted =
-        overCompleted && (over + 1 >= OVERS_PER_INNINGS || updatedWickets >= batters.length - 1);
+      const allOut = postScore.wickets >= 10;
+      const maxOversReached = overCompleted && over + 1 >= oversLimit;
+      const inningsCompleted = allOut || maxOversReached || targetReached;
 
       let nextInnings = innings;
       let nextOver = overCompleted ? over + 1 : over;
@@ -106,7 +126,7 @@ function createSimulator(prisma, wsHub) {
           nextInnings = 2;
           nextOver = 0;
         } else {
-          // Loop forever across cycles while keeping lastSeq strictly monotonic
+          // Always-live matches loop seamlessly while keeping lastSeq strictly monotonic
           nextCycle = cycle + 1;
           nextInnings = 1;
           nextOver = 0;
@@ -131,19 +151,14 @@ function createSimulator(prisma, wsHub) {
         ball,
       });
 
-      // 2. Score update convenience payload
-      const inningsBalls = await prisma.ball.findMany({
-        where: { matchId, cycle, innings },
-        orderBy: { seq: 'asc' },
-      });
-      const scoreboard = computeScoreboard(inningsBalls);
+      // 2. Score update convenience payload (includes striker & nonStriker)
       wsHub.broadcast(matchId, {
         type: 'score_update',
         matchId,
         cycle,
         innings,
         currentOver: nextOver,
-        scoreboard,
+        scoreboard: postScore,
       });
 
       // 3. Non-blocking async commentary patch
@@ -206,10 +221,15 @@ function createSimulator(prisma, wsHub) {
 
   function startDemoLoop(intervalMs = 2500) {
     if (demoTimer) return;
+    let tickCount = 0;
     demoTimer = setInterval(() => {
+      tickCount += 1;
       simulateNextBall('demo').catch((err) => {
         console.error('[simulator] Demo tick failed:', err.message);
       });
+      if (tickCount % 2 === 0) {
+        simulateNextBall('ind-eng-t20').catch(() => {});
+      }
     }, intervalMs);
     if (typeof demoTimer.unref === 'function') {
       demoTimer.unref();
@@ -231,6 +251,5 @@ function createSimulator(prisma, wsHub) {
 }
 
 module.exports = {
-  OVERS_PER_INNINGS,
   createSimulator,
 };

@@ -8,7 +8,7 @@ const SAMPLE_QUESTIONS = [
   'How many extras have been bowled?',
 ];
 
-export default function AskTab() {
+export default function AskTab({ matchId }) {
   const [question, setQuestion] = useState('');
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -27,7 +27,7 @@ export default function AskTab() {
     setError(null);
 
     try {
-      const res = await apiFetch('/api/matches/demo/ask', {
+      const res = await apiFetch(`/api/matches/${matchId}/ask`, {
         method: 'POST',
         body: { question: q },
       });
@@ -76,7 +76,7 @@ export default function AskTab() {
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+    <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm animate-view-enter">
       <div>
         <h2 className="text-sm font-bold text-slate-900">Ask the Match (Grounded AI)</h2>
         <p className="text-xs text-slate-500">
@@ -103,15 +103,16 @@ export default function AskTab() {
           e.preventDefault();
           submitQuestion();
         }}
+        autoComplete="off"
         className="flex gap-2"
       >
         <input
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about top scorer, best bowler, wickets, run rate..."
+          placeholder="Ask about top scorer, best bowler, wickets..."
           aria-label="Ask a question about the match"
-          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+          className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
         />
         <button
           type="button"
@@ -119,25 +120,25 @@ export default function AskTab() {
           disabled={listening || loading}
           title="Voice Ask"
           aria-label="Ask with voice"
-          className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+          className={`rounded-xl border px-3 py-2 text-sm font-medium ${
             listening
               ? 'border-rose-400 bg-rose-50 text-rose-700'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          {listening ? '🎙️ Listening...' : '🎙️'}
+          {listening ? '🎙️' : '🎙️'}
         </button>
         <button
           type="submit"
           disabled={loading}
-          className="rounded-lg bg-pitch-700 px-4 py-2 text-sm font-semibold text-white hover:bg-pitch-800 disabled:opacity-60"
+          className="rounded-xl bg-pitch-700 px-4 py-2 text-sm font-semibold text-white hover:bg-pitch-800 disabled:opacity-60"
         >
-          {loading ? 'Thinking...' : 'Ask'}
+          {loading ? '...' : 'Ask'}
         </button>
       </form>
 
       {error && (
-        <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+        <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
           {error}
         </p>
       )}
@@ -145,7 +146,10 @@ export default function AskTab() {
       {history.length > 0 && (
         <div className="space-y-2.5">
           {history.map((item, idx) => (
-            <div key={idx} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+            <div
+              key={idx}
+              className="rounded-xl border border-slate-100 bg-slate-50 p-3 animate-ball-enter"
+            >
               <p className="text-xs font-semibold text-slate-500">Q: {item.question}</p>
               <p className="mt-1 text-sm text-slate-900">{item.answer}</p>
             </div>

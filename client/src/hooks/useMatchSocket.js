@@ -4,6 +4,7 @@ import { apiFetch } from '../utils/api';
 const CACHE_KEY_PREFIX = 'krikbuzz_scorecard_';
 
 function loadCachedState(matchId) {
+  if (!matchId) return null;
   try {
     const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${matchId}`);
     if (!raw) return null;
@@ -14,6 +15,7 @@ function loadCachedState(matchId) {
 }
 
 function saveCachedState(matchId, data) {
+  if (!matchId) return;
   try {
     localStorage.setItem(`${CACHE_KEY_PREFIX}${matchId}`, JSON.stringify(data));
   } catch {
@@ -22,25 +24,49 @@ function saveCachedState(matchId, data) {
 }
 
 export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
-  const cached = loadCachedState(matchId);
-
-  const [match, setMatch] = useState(cached?.match || null);
-  const [balls, setBalls] = useState(cached?.balls || []);
+  const [match, setMatch] = useState(null);
+  const [balls, setBalls] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [inningsSummary, setInningsSummary] = useState(null);
   const [leaderboardVersion, setLeaderboardVersion] = useState(0);
-  const [status, setStatus] = useState('Syncing'); // 'Live' | 'Reconnecting...' | 'Syncing'
-  const [loading, setLoading] = useState(!cached);
+  const [status, setStatus] = useState('Syncing');
+  const [loading, setLoading] = useState(Boolean(matchId));
   const [error, setError] = useState(null);
   const [wicketAlert, setWicketAlert] = useState(null);
   const [wsEpoch, setWsEpoch] = useState(0);
 
-  const lastSeqRef = useRef(
-    cached?.balls?.length ? cached.balls[cached.balls.length - 1].seq : 0
-  );
-  const seenSeqsRef = useRef(new Set((cached?.balls || []).map((b) => b.seq)));
+  const lastSeqRef = useRef(0);
+  const seenSeqsRef = useRef(new Set());
   const wicketNotifRef = useRef(wicketNotifications);
   wicketNotifRef.current = wicketNotifications;
+
+  // Reset state when switching matches
+  useEffect(() => {
+    if (!matchId) {
+      setMatch(null);
+      setBalls([]);
+      setChatMessages([]);
+      setInningsSummary(null);
+      setLoading(false);
+      setError(null);
+      lastSeqRef.current = 0;
+      seenSeqsRef.current = new Set();
+      return;
+    }
+
+    const cached = loadCachedState(matchId);
+    setMatch(cached?.match || null);
+    setBalls(cached?.balls || []);
+    setChatMessages([]);
+    setInningsSummary(null);
+    setStatus('Syncing');
+    setLoading(!cached);
+    setError(null);
+    lastSeqRef.current = cached?.balls?.length
+      ? cached.balls[cached.balls.length - 1].seq
+      : 0;
+    seenSeqsRef.current = new Set((cached?.balls || []).map((b) => b.seq));
+  }, [matchId]);
 
   const triggerWicketAlert = useCallback((ball) => {
     if (!ball?.isWicket) return;
@@ -56,7 +82,7 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
       try {
         new Notification('Krikbuzz Live — WICKET!', { body: text });
       } catch {
-        // ignore notification errors on restricted contexts
+        // ignore notification errors
       }
     }
   }, []);
@@ -71,10 +97,7 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
         lastSeqRef.current = incomingBall.seq;
       }
 
-      setBalls((prev) => {
-        const next = [...prev, incomingBall].sort((a, b) => a.seq - b.seq);
-        return next;
-      });
+      setBalls((prev) => [...prev, incomingBall].sort((a, b) => a.seq - b.seq));
 
       if (incomingBall.isWicket) {
         triggerWicketAlert(incomingBall);
@@ -83,9 +106,8 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
     [triggerWicketAlert]
   );
 
-  // Persist offline scorecard cache whenever match or balls update
   useEffect(() => {
-    if (match || balls.length > 0) {
+    if (matchId && (match || balls.length > 0)) {
       saveCachedState(matchId, {
         match,
         balls: balls.slice(-120),
@@ -96,6 +118,7 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
 
   // Initial REST hydration
   useEffect(() => {
+    if (!matchId) return undefined;
     let cancelled = false;
     async function hydrate() {
       try {
@@ -150,6 +173,7 @@ export function useMatchSocket(matchId, { wicketNotifications = false } = {}) {
 
   // Native WebSocket connection with automatic reconnect & since=<lastSeq>
   useEffect(() => {
+    if (!matchId) return undefined;
     let ws = null;
     let reconnectTimer = null;
     let unmounted = false;

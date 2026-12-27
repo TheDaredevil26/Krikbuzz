@@ -1,14 +1,49 @@
+const DISMISSAL_TEMPLATES = [
+  (bowler, fielders, idx) => `c ${fielders[idx % fielders.length]} b ${bowler}`,
+  (bowler) => `b ${bowler}`,
+  (bowler) => `lbw b ${bowler}`,
+  (bowler, fielders, idx) => `c ${fielders[(idx + 1) % fielders.length]} b ${bowler}`,
+];
+
 /**
  * Client-side pure scoreboard computation matching server/src/services/scoreboard.js.
  * Counts legal balls only (`isLegal === true`) for overs and run rate.
  */
-export function computeScoreboard(balls = []) {
+export function computeScoreboard(balls = [], options = {}) {
+  const lineup =
+    Array.isArray(options.lineup) && options.lineup.length >= 2 ? options.lineup : null;
+  const fielders =
+    Array.isArray(options.fielders) && options.fielders.length > 0
+      ? options.fielders
+      : ['Keeper', 'Slip', 'Mid-off', 'Deep Square'];
+
   let runs = 0;
   let wickets = 0;
   let legalBalls = 0;
   let extrasTotal = 0;
+  const extrasByType = { WD: 0, NB: 0, LB: 0, B: 0 };
   const battersMap = new Map();
   const bowlersMap = new Map();
+  const fallOfWickets = [];
+
+  let striker = lineup ? lineup[0] : null;
+  let nonStriker = lineup ? lineup[1] : null;
+  let nextBatterIdx = lineup ? 2 : 0;
+
+  if (lineup) {
+    for (const starter of [striker, nonStriker]) {
+      battersMap.set(starter, {
+        name: starter,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        out: false,
+        dismissal: 'not out',
+        strikeRate: 0,
+      });
+    }
+  }
 
   for (const ball of balls) {
     const batRuns = Number(ball.runs || 0);
@@ -19,10 +54,16 @@ export function computeScoreboard(balls = []) {
 
     runs += totalBallRuns;
     extrasTotal += extraRuns;
+    if (ball.extraType && extrasByType[ball.extraType] !== undefined) {
+      extrasByType[ball.extraType] += extraRuns;
+    }
     if (isWicket) wickets += 1;
     if (isLegal) legalBalls += 1;
 
-    const batterName = ball.batter || 'Unknown Batter';
+    const oversSoFar = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+    const batterName = ball.batter || striker || 'Unknown Batter';
+    const bowlerName = ball.bowler || 'Unknown Bowler';
+
     if (!battersMap.has(batterName)) {
       battersMap.set(batterName, {
         name: batterName,
@@ -31,6 +72,7 @@ export function computeScoreboard(balls = []) {
         fours: 0,
         sixes: 0,
         out: false,
+        dismissal: 'not out',
         strikeRate: 0,
       });
     }
@@ -41,11 +83,53 @@ export function computeScoreboard(balls = []) {
       if (batRuns === 4) bStat.fours += 1;
       if (batRuns === 6) bStat.sixes += 1;
     }
-    if (isWicket) bStat.out = true;
+
+    if (isWicket) {
+      bStat.out = true;
+      const tmpl = DISMISSAL_TEMPLATES[(wickets - 1) % DISMISSAL_TEMPLATES.length];
+      bStat.dismissal = tmpl(bowlerName, fielders, wickets);
+      fallOfWickets.push({
+        wicketNumber: wickets,
+        score: `${runs}/${wickets}`,
+        over: oversSoFar,
+        batter: batterName,
+        bowler: bowlerName,
+      });
+
+      if (lineup && nextBatterIdx < lineup.length) {
+        const incoming = lineup[nextBatterIdx];
+        nextBatterIdx += 1;
+        if (!battersMap.has(incoming)) {
+          battersMap.set(incoming, {
+            name: incoming,
+            runs: 0,
+            balls: 0,
+            fours: 0,
+            sixes: 0,
+            out: false,
+            dismissal: 'not out',
+            strikeRate: 0,
+          });
+        }
+        if (batterName === nonStriker) {
+          nonStriker = incoming;
+        } else {
+          striker = incoming;
+        }
+      }
+    } else if (lineup) {
+      const runningRuns =
+        ball.extraType === 'B' || ball.extraType === 'LB' ? extraRuns : batRuns;
+      if (runningRuns % 2 === 1 && striker && nonStriker) {
+        const tmp = striker;
+        striker = nonStriker;
+        nonStriker = tmp;
+      }
+    }
+
     bStat.strikeRate =
       bStat.balls > 0 ? Number(((bStat.runs / bStat.balls) * 100).toFixed(1)) : 0;
 
-    const bowlerName = ball.bowler || 'Unknown Bowler';
     if (!bowlersMap.has(bowlerName)) {
       bowlersMap.set(bowlerName, {
         name: bowlerName,
@@ -67,10 +151,20 @@ export function computeScoreboard(balls = []) {
       bwStat.legalBalls > 0
         ? Number(((bwStat.runsConceded / bwStat.legalBalls) * 6).toFixed(2))
         : 0;
+
+    if (lineup && isLegal && legalBalls > 0 && legalBalls % 6 === 0 && striker && nonStriker) {
+      const tmp = striker;
+      striker = nonStriker;
+      nonStriker = tmp;
+    }
   }
 
   const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
   const runRate = legalBalls > 0 ? Number(((runs / legalBalls) * 6).toFixed(2)) : 0;
+
+  const batterTable = Array.from(battersMap.values());
+  const bowlerTable = Array.from(bowlersMap.values());
+  const yetToBat = lineup ? lineup.filter((name) => !battersMap.has(name)) : [];
 
   return {
     runs,
@@ -79,7 +173,34 @@ export function computeScoreboard(balls = []) {
     overs,
     runRate,
     extrasTotal,
-    batterTable: Array.from(battersMap.values()),
-    bowlerTable: Array.from(bowlersMap.values()),
+    extras: {
+      total: extrasTotal,
+      ...extrasByType,
+    },
+    striker: striker ? battersMap.get(striker) || null : null,
+    nonStriker: nonStriker ? battersMap.get(nonStriker) || null : null,
+    currentBowler:
+      balls.length > 0 ? bowlersMap.get(balls[balls.length - 1].bowler) || null : null,
+    batterTable,
+    bowlerTable,
+    yetToBat,
+    fallOfWickets,
   };
+}
+
+export function computeMatchResult(match, inn1Score, inn2Score) {
+  if (!match || !inn1Score || !inn2Score || match.status !== 'COMPLETED') return null;
+  const teamA = match.teamA || 'Team A';
+  const teamB = match.teamB || 'Team B';
+  const target = inn1Score.runs + 1;
+
+  if (inn2Score.runs >= target) {
+    const wicketsLeft = Math.max(1, 10 - inn2Score.wickets);
+    return `${teamB} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}`;
+  }
+  if (inn1Score.runs > inn2Score.runs) {
+    const runMargin = inn1Score.runs - inn2Score.runs;
+    return `${teamA} won by ${runMargin} run${runMargin === 1 ? '' : 's'}`;
+  }
+  return 'Match Tied';
 }

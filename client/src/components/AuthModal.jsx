@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/api';
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
@@ -8,6 +8,16 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // Clear credentials & errors whenever modal opens or closes
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setName('');
+    setError(null);
+    setMode('login');
+    setLoading(false);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -21,6 +31,9 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
       const body = mode === 'login' ? { email, password } : { email, password, name };
       const data = await apiFetch(path, { method: 'POST', body });
       onAuthSuccess(data.token, data.user);
+      setEmail('');
+      setPassword('');
+      setName('');
       onClose();
     } catch (err) {
       setError(err.message);
@@ -31,12 +44,12 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs animate-view-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between">
           <h2 id="auth-modal-title" className="text-base font-bold text-slate-900">
             {mode === 'login' ? 'Sign in to Krikbuzz Live' : 'Create Fan Account'}
@@ -51,16 +64,17 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-3">
           {mode === 'signup' && (
             <div>
               <label className="block text-xs font-medium text-slate-700">Name</label>
               <input
                 type="text"
                 required
+                autoComplete="off"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
           )}
@@ -70,9 +84,10 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             <input
               type="email"
               required
+              autoComplete="off"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
 
@@ -81,14 +96,15 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             <input
               type="password"
               required
+              autoComplete="off"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
 
           {error && (
-            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
               {error}
             </p>
           )}
@@ -96,13 +112,13 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-pitch-700 px-4 py-2 text-sm font-semibold text-white hover:bg-pitch-800 disabled:opacity-60"
+            className="w-full rounded-xl bg-pitch-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-pitch-800 disabled:opacity-60"
           >
             {loading ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Sign up'}
           </button>
         </form>
 
-        <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-600">
+        <div className="mt-3 rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-600">
           <p className="font-semibold text-slate-700">Seeded demo accounts:</p>
           <p>Fan: fan@krikbuzz.live / fan123</p>
           <p>Admin: admin@krikbuzz.live / admin123</p>

@@ -100,6 +100,29 @@ describe('AI moderation & grounded askTheMatch', () => {
     const weatherAnswer = await askTheMatch('What is the weather forecast tomorrow?', snapshot);
     assert.match(weatherAnswer, /cannot be answered|stored match facts/i);
   });
+
+  it('tracks striker/nonStriker rotation, yetToBat, and completed match results', async () => {
+    const lineup = ['R. Sharma', 'S. Gill', 'V. Kohli', 'S. Yadav'];
+    const balls = [
+      { seq: 1, innings: 1, over: 0, ballInOver: 1, runs: 1, extras: 0, isLegal: true, isWicket: false, batter: 'R. Sharma', bowler: 'M. Starc' },
+      { seq: 2, innings: 1, over: 0, ballInOver: 2, runs: 4, extras: 0, isLegal: true, isWicket: false, batter: 'S. Gill', bowler: 'M. Starc' },
+      { seq: 3, innings: 1, over: 0, ballInOver: 3, runs: 0, extras: 0, isLegal: true, isWicket: true, batter: 'S. Gill', bowler: 'M. Starc' },
+    ];
+    const sb = computeScoreboard(balls, { lineup, fielders: ['T. Head'] });
+    assert.equal(sb.striker.name, 'V. Kohli');
+    assert.equal(sb.nonStriker.name, 'R. Sharma');
+    assert.deepEqual(sb.yetToBat, ['S. Yadav']);
+
+    const completedSnapshot = buildFactSnapshot(
+      [
+        { seq: 1, innings: 1, over: 0, ballInOver: 1, runs: 6, extras: 0, isLegal: true, isWicket: false, batter: 'R. Sharma', bowler: 'K. Ahmed' },
+        { seq: 2, innings: 2, over: 0, ballInOver: 1, runs: 4, extras: 0, isLegal: true, isWicket: false, batter: 'R. Gaikwad', bowler: 'T. Boult' },
+      ],
+      { id: 'mi-csk-t20', title: 'Mumbai vs Chennai', teamA: 'MI', teamB: 'CSK', status: 'COMPLETED', currentInnings: 2, currentOver: 5 }
+    );
+    const winAnswer = await askTheMatch('Who won the match and by how much?', completedSnapshot);
+    assert.match(winAnswer, /MI won by 2 runs/);
+  });
 });
 
 describe('auth middleware', () => {

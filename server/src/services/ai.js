@@ -164,43 +164,78 @@ function deterministicAskAnswer(question, factSnapshot) {
   const sb = factSnapshot?.scoreboard;
 
   if (!factSnapshot || factSnapshot.totalDeliveries === 0 || !sb) {
-    return "I don't have enough match data yet to answer that—no deliveries have been recorded in this cycle.";
+    return "I don't have enough match data yet to answer that—no deliveries have been recorded yet.";
+  }
+
+  if (
+    q.includes('who won') ||
+    q.includes('winner') ||
+    q.includes('result') ||
+    q.includes('by how much') ||
+    q.includes('margin')
+  ) {
+    if (factSnapshot.result) {
+      const i1 = factSnapshot.innings1;
+      const i2 = factSnapshot.innings2;
+      const scoreSummary =
+        i1 && i2
+          ? ` (${factSnapshot.match?.teamA} ${i1.runs}/${i1.wickets} in ${i1.overs} ov, ${factSnapshot.match?.teamB} ${i2.runs}/${i2.wickets} in ${i2.overs} ov)`
+          : '';
+      return `${factSnapshot.result}${scoreSummary}.`;
+    }
+    return `The match is currently live (Innings ${factSnapshot.currentInnings}: ${sb.runs}/${sb.wickets} in ${sb.overs} overs)${
+      factSnapshot.target ? `, chasing a target of ${factSnapshot.target}` : ''
+    }.`;
   }
 
   if (q.includes('top scorer') || q.includes('most runs') || q.includes('leading run') || q.includes('highest score')) {
     const top = factSnapshot.topScorer;
     if (!top) return 'No batting stats are recorded yet.';
-    return `The current top scorer is ${top.name} with ${top.runs} runs off ${top.balls} balls (SR ${top.strikeRate}).`;
+    return `The top scorer is ${top.name}${top.team ? ` (${top.team})` : ''} with ${top.runs} runs off ${top.balls} balls (SR ${top.strikeRate}).`;
   }
 
   if (q.includes('best bowler') || q.includes('most wickets') || q.includes('top bowler') || q.includes('bowling')) {
     const best = factSnapshot.bestBowler;
     if (!best) return 'No bowling stats are recorded yet.';
-    return `The best bowler so far is ${best.name} with ${best.wickets} wicket(s) for ${best.runsConceded} runs in ${best.overs} overs (Econ ${best.economy}).`;
+    return `The best bowler is ${best.name} with ${best.wickets} wicket(s) for ${best.runsConceded} runs in ${best.overs} overs (Econ ${best.economy}).`;
   }
 
   if (q.includes('wicket') || q.includes('fall of') || q.includes('out')) {
-    const fow = factSnapshot.fallOfWickets || [];
-    if (fow.length === 0) {
-      return `No wickets have fallen yet in innings ${factSnapshot.currentInnings} (${sb.runs}/${sb.wickets} in ${sb.overs} overs).`;
+    const fow1 = factSnapshot.innings1?.fallOfWickets || [];
+    const fow2 = factSnapshot.innings2?.fallOfWickets || [];
+    if (fow1.length === 0 && fow2.length === 0) {
+      return `No wickets have fallen yet (${sb.runs}/${sb.wickets} in ${sb.overs} overs).`;
     }
-    const list = fow
-      .map((w) => `${w.score} (${w.batter}, ${w.over} ov)`)
-      .join('; ');
-    return `Fall of wickets (${fow.length} total): ${list}.`;
+    const parts = [];
+    if (fow1.length > 0) {
+      parts.push(
+        `Innings 1: ${fow1.map((w) => `${w.score} (${w.batter}, ${w.over} ov)`).join('; ')}`
+      );
+    }
+    if (fow2.length > 0) {
+      parts.push(
+        `Innings 2: ${fow2.map((w) => `${w.score} (${w.batter}, ${w.over} ov)`).join('; ')}`
+      );
+    }
+    return `Fall of wickets — ${parts.join(' | ')}.`;
   }
 
   if (q.includes('extra') || q.includes('wide') || q.includes('no ball') || q.includes('no-ball')) {
     const ex = sb.extras || { total: 0, WD: 0, NB: 0, LB: 0, B: 0 };
-    return `Extras so far: ${ex.total} total (WD: ${ex.WD}, NB: ${ex.NB}, LB: ${ex.LB}, B: ${ex.B}).`;
+    return `Extras in Innings ${factSnapshot.currentInnings}: ${ex.total} total (WD: ${ex.WD}, NB: ${ex.NB}, LB: ${ex.LB}, B: ${ex.B}).`;
   }
 
-  if (q.includes('score') || q.includes('run rate') || q.includes('over') || q.includes('status')) {
-    return `${factSnapshot.match?.title || 'Match'} (Innings ${factSnapshot.currentInnings}): ${sb.runs}/${sb.wickets} in ${sb.overs} overs, run rate ${sb.runRate}.`;
+  if (q.includes('score') || q.includes('run rate') || q.includes('over') || q.includes('status') || q.includes('target')) {
+    if (factSnapshot.result && factSnapshot.innings1 && factSnapshot.innings2) {
+      return `${factSnapshot.match?.title}: ${factSnapshot.match?.teamA} ${factSnapshot.innings1.runs}/${factSnapshot.innings1.wickets} (${factSnapshot.innings1.overs} ov) vs ${factSnapshot.match?.teamB} ${factSnapshot.innings2.runs}/${factSnapshot.innings2.wickets} (${factSnapshot.innings2.overs} ov). Result: ${factSnapshot.result}.`;
+    }
+    return `${factSnapshot.match?.title || 'Match'} (Innings ${factSnapshot.currentInnings}): ${sb.runs}/${sb.wickets} in ${sb.overs} overs, run rate ${sb.runRate}${
+      factSnapshot.target ? `, target ${factSnapshot.target}` : ''
+    }.`;
   }
 
   // Out-of-scope / non-match questions
-  return `I can only answer questions about the recorded match data (current score ${sb.runs}/${sb.wickets} in ${sb.overs} overs, top scorer, best bowler, fall of wickets, and extras). That question cannot be answered from the stored match facts.`;
+  return `I can only answer questions about the recorded match data (${factSnapshot.result || `current score ${sb.runs}/${sb.wickets} in ${sb.overs} overs`}, top scorer, best bowler, fall of wickets, and extras). That question cannot be answered from the stored match facts.`;
 }
 
 /**
