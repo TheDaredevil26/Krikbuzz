@@ -7,18 +7,23 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node prisma/seed.js",
-    "test": "node --test"
+    "test": "node --test tests/unit.test.js",
+    "test:unit": "node --test tests/unit.test.js",
+    "test:contract": "node --test tests/contract.test.js",
+    "test:ws": "node --test tests/ws-load.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
-    "bcrypt": "^5.1.1",
+    "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "jsonwebtoken": "^9.0.2"
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "prisma": "^5.22.0"

@@ -35,6 +35,7 @@ model Match {
   teamA          String
   teamB          String
   status         MatchStatus   @default(LIVE)
+  cycle          Int           @default(1)
   currentInnings Int           @default(1)
   currentOver    Int           @default(0)
   lastSeq        Int           @default(0)
@@ -49,10 +50,11 @@ model Match {
 model Ball {
   id         String   @id @default(cuid())
   matchId    String
+  cycle      Int      @default(1)
   seq        Int
   innings    Int
-  over       Int      // 0-indexed over number (e.g. 0 = 1st over)
-  ballInOver Int      // legal ball index within over (1..6), or current count for illegal balls
+  over       Int      // 0-indexed over (0 = 1st over)
+  ballInOver Int      // 1..6 for legal balls; current legal count for extras
   isLegal    Boolean  @default(true)
   runs       Int      @default(0)
   extras     Int      @default(0)
@@ -67,12 +69,13 @@ model Ball {
 
   @@unique([matchId, seq])
   @@index([matchId, seq])
-  @@index([matchId, innings, over])
+  @@index([matchId, cycle, innings, over])
 }
 
 model Prediction {
   id        String   @id @default(cuid())
   matchId   String
+  cycle     Int      @default(1)
   userId    String
   innings   Int
   over      Int
@@ -84,9 +87,9 @@ model Prediction {
   match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([matchId, userId, innings, over])
+  @@unique([matchId, cycle, userId, innings, over])
   @@index([matchId, userId])
-  @@index([matchId, innings, over, scored])
+  @@index([matchId, cycle, innings, over, scored])
 }
 
 model ChatMessage {

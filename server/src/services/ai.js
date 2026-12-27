@@ -1,0 +1,284 @@
+const PROFANITY_PATTERNS = [
+  /\b(fuck|shit|bitch|asshole|bastard|dick|cunt|slut|whore|idiot|moron|stupid|dumbass|kill\s*yourself|kys)\b/i,
+  /\b(f+u+c+k+|s+h+i+t+|b+i+t+c+h+)\b/i,
+];
+
+function getLlmConfig() {
+  if (process.env.GEMINI_API_KEY) {
+    return { provider: 'gemini', apiKey: process.env.GEMINI_API_KEY };
+  }
+  if (process.env.GROQ_API_KEY) {
+    return { provider: 'groq', apiKey: process.env.GROQ_API_KEY };
+  }
+  return null;
+}
+
+async function callLlm(prompt, { maxTokens = 160, temperature = 0.2 } = {}) {
+  const cfg = getLlmConfig();
+  if (!cfg) return null;
+
+  try {
+    if (cfg.provider === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+        cfg.apiKey
+      )}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            maxOutputTokens: maxTokens,
+            temperature,
+          },
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      return text ? text.trim() : null;
+    }
+
+    if (cfg.provider === 'groq') {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'llama-3.1-8b-instant',
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: maxTokens,
+          temperature,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const text = data?.choices?.[0]?.message?.content;
+      return text ? text.trim() : null;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function deterministicBallCommentary(ball) {
+  const overLabel = `${ball.over}.${ball.ballInOver}`;
+  if (ball.isWicket) {
+    return `${overLabel} WICKET! ${ball.bowler} strikes, ${ball.batter} has to walk back!`;
+  }
+  if (ball.extraType === 'WD') {
+    return `${overLabel} Wide down the leg side by ${ball.bowler}, ${ball.extras} extra run.`;
+  }
+  if (ball.extraType === 'NB') {
+    return `${overLabel} No-ball! ${ball.bowler} oversteps, ${ball.runs + ball.extras} runs added.`;
+  }
+  if (ball.runs === 6) {
+    return `${overLabel} MAXIMUM! ${ball.batter} launches ${ball.bowler} high over the ropes for SIX!`;
+  }
+  if (ball.runs === 4) {
+    return `${overLabel} FOUR! Crisp timing from ${ball.batter}, racing away to the boundary.`;
+  }
+  if (ball.runs === 0) {
+    return `${overLabel} Dot ball, tight line from ${ball.bowler} to ${ball.batter}.`;
+  }
+  return `${overLabel} ${ball.batter} works it away for ${ball.runs} run${ball.runs > 1 ? 's' : ''}.`;
+}
+
+/**
+ * Generate a 1-line commentary string for a ball (LLM if configured, deterministic fallback otherwise).
+ */
+async function generateBallCommentary(ball) {
+  const cfg = getLlmConfig();
+  if (cfg) {
+    const prompt = `Write one punchy, 1-sentence cricket commentary line (max 20 words) for this delivery JSON. Do not invent player names or scores.\n${JSON.stringify(
+      {
+        over: `${ball.over}.${ball.ballInOver}`,
+        batter: ball.batter,
+        bowler: ball.bowler,
+        runs: ball.runs,
+        extras: ball.extras,
+        extraType: ball.extraType,
+        isWicket: ball.isWicket,
+      }
+    )}`;
+    const llmText = await callLlm(prompt, { maxTokens: 60, temperature: 0.4 });
+    if (llmText) return llmText.replace(/\s+/g, ' ').trim();
+  }
+  return deterministicBallCommentary(ball);
+}
+
+/**
+ * Fast profanity/abuse filter + optional LLM moderation check.
+ * @returns {Promise<{ allowed: boolean, reason?: string }>}
+ */
+async function moderateChatMessage(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    return { allowed: false, reason: 'Message cannot be empty' };
+  }
+
+  for (const pattern of PROFANITY_PATTERNS) {
+    if (pattern.test(text)) {
+      return { allowed: false, reason: 'Message blocked due to abusive or toxic language' };
+    }
+  }
+
+  const cfg = getLlmConfig();
+  if (cfg) {
+    const prompt = `Classify whether the following live cricket fan chat message contains hate speech, severe profanity, harassment, or abuse. Reply ONLY with JSON: {"allowed": true} or {"allowed": false, "reason": "short reason"}.\nMessage: ${JSON.stringify(
+      text
+    )}`;
+    const raw = await callLlm(prompt, { maxTokens: 50, temperature: 0 });
+    if (raw) {
+      try {
+        const cleaned = raw.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        if (typeof parsed.allowed === 'boolean') {
+          return parsed;
+        }
+      } catch {
+        // Fall through to allowed if LLM output isn't valid JSON
+      }
+    }
+  }
+
+  return { allowed: true };
+}
+
+function deterministicAskAnswer(question, factSnapshot) {
+  const q = String(question || '').toLowerCase();
+  const sb = factSnapshot?.scoreboard;
+
+  if (!factSnapshot || factSnapshot.totalDeliveries === 0 || !sb) {
+    return "I don't have enough match data yet to answer that—no deliveries have been recorded in this cycle.";
+  }
+
+  if (q.includes('top scorer') || q.includes('most runs') || q.includes('leading run') || q.includes('highest score')) {
+    const top = factSnapshot.topScorer;
+    if (!top) return 'No batting stats are recorded yet.';
+    return `The current top scorer is ${top.name} with ${top.runs} runs off ${top.balls} balls (SR ${top.strikeRate}).`;
+  }
+
+  if (q.includes('best bowler') || q.includes('most wickets') || q.includes('top bowler') || q.includes('bowling')) {
+    const best = factSnapshot.bestBowler;
+    if (!best) return 'No bowling stats are recorded yet.';
+    return `The best bowler so far is ${best.name} with ${best.wickets} wicket(s) for ${best.runsConceded} runs in ${best.overs} overs (Econ ${best.economy}).`;
+  }
+
+  if (q.includes('wicket') || q.includes('fall of') || q.includes('out')) {
+    const fow = factSnapshot.fallOfWickets || [];
+    if (fow.length === 0) {
+      return `No wickets have fallen yet in innings ${factSnapshot.currentInnings} (${sb.runs}/${sb.wickets} in ${sb.overs} overs).`;
+    }
+    const list = fow
+      .map((w) => `${w.score} (${w.batter}, ${w.over} ov)`)
+      .join('; ');
+    return `Fall of wickets (${fow.length} total): ${list}.`;
+  }
+
+  if (q.includes('extra') || q.includes('wide') || q.includes('no ball') || q.includes('no-ball')) {
+    const ex = sb.extras || { total: 0, WD: 0, NB: 0, LB: 0, B: 0 };
+    return `Extras so far: ${ex.total} total (WD: ${ex.WD}, NB: ${ex.NB}, LB: ${ex.LB}, B: ${ex.B}).`;
+  }
+
+  if (q.includes('score') || q.includes('run rate') || q.includes('over') || q.includes('status')) {
+    return `${factSnapshot.match?.title || 'Match'} (Innings ${factSnapshot.currentInnings}): ${sb.runs}/${sb.wickets} in ${sb.overs} overs, run rate ${sb.runRate}.`;
+  }
+
+  // Out-of-scope / non-match questions
+  return `I can only answer questions about the recorded match data (current score ${sb.runs}/${sb.wickets} in ${sb.overs} overs, top scorer, best bowler, fall of wickets, and extras). That question cannot be answered from the stored match facts.`;
+}
+
+/**
+ * Grounded Q&A strictly using `factSnapshot`. Never invents numbers or stats.
+ */
+async function askTheMatch(question, factSnapshot) {
+  if (typeof question !== 'string' || !question.trim()) {
+    return 'Please provide a question about the match.';
+  }
+
+  const cfg = getLlmConfig();
+  if (cfg) {
+    const prompt = `You are a strictly grounded cricket match analyst. Answer the user's question using ONLY the JSON fact snapshot below.
+Rules:
+1. NEVER invent, estimate, or extrapolate any number, player, or event not explicitly in the JSON.
+2. If the question cannot be answered from the JSON snapshot (for example, weather, future predictions, external trivia, or missing stats), politely refuse and state what data is available.
+3. Keep the answer concise (1-3 sentences).
+
+Fact Snapshot:
+${JSON.stringify(factSnapshot)}
+
+Question: ${question.trim()}`;
+
+    const llmAnswer = await callLlm(prompt, { maxTokens: 180, temperature: 0.1 });
+    if (llmAnswer) return llmAnswer;
+  }
+
+  return deterministicAskAnswer(question, factSnapshot);
+}
+
+/**
+ * Generate a 3-highlight AI innings summary (G2).
+ */
+async function generateInningsSummary(factSnapshot, inningsNumber) {
+  const sb =
+    inningsNumber === 1 ? factSnapshot.innings1 : factSnapshot.innings2 || factSnapshot.scoreboard;
+  if (!sb) {
+    return [
+      `Innings ${inningsNumber} concluded.`,
+      'No deliveries were recorded.',
+      'Ready for the next phase of play.',
+    ];
+  }
+
+  const cfg = getLlmConfig();
+  if (cfg) {
+    const prompt = `Summarize innings ${inningsNumber} in exactly 3 concise bullet highlights (as a JSON array of 3 strings) using ONLY this data:\n${JSON.stringify(
+      {
+        score: `${sb.runs}/${sb.wickets} (${sb.overs} ov, RR ${sb.runRate})`,
+        topBatter: sb.batterTable?.[0] || null,
+        topBowler: sb.bowlerTable?.[0] || null,
+        extras: sb.extras,
+      }
+    )}`;
+    const raw = await callLlm(prompt, { maxTokens: 160, temperature: 0.3 });
+    if (raw) {
+      try {
+        const cleaned = raw.replace(/```json|```/g, '').trim();
+        const arr = JSON.parse(cleaned);
+        if (Array.isArray(arr) && arr.length > 0) {
+          return arr.slice(0, 3).map(String);
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+  }
+
+  const topBatter = [...(sb.batterTable || [])].sort((a, b) => b.runs - a.runs)[0];
+  const topBowler = [...(sb.bowlerTable || [])].sort(
+    (a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded
+  )[0];
+
+  return [
+    `Innings ${inningsNumber} finished at ${sb.runs}/${sb.wickets} in ${sb.overs} overs (RR ${sb.runRate}).`,
+    topBatter
+      ? `Top batter: ${topBatter.name} scored ${topBatter.runs} (${topBatter.balls}b, ${topBatter.fours}x4, ${topBatter.sixes}x6).`
+      : `Total extras conceded: ${sb.extras?.total || 0}.`,
+    topBowler
+      ? `Pick of the bowlers: ${topBowler.name} took ${topBowler.wickets}/${topBowler.runsConceded} in ${topBowler.overs} overs.`
+      : `Wickets fallen: ${sb.wickets}.`,
+  ];
+}
+
+module.exports = {
+  generateBallCommentary,
+  moderateChatMessage,
+  askTheMatch,
+  generateInningsSummary,
+};

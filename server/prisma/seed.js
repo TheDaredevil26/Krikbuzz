@@ -1,11 +1,28 @@
 require('dotenv').config();
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 
-const prisma = new PrismaClient();
 const SALT_ROUNDS = 10;
 
-async function main() {
+async function ensureDemoMatch(prisma) {
+  return prisma.match.upsert({
+    where: { id: 'demo' },
+    update: {},
+    create: {
+      id: 'demo',
+      title: 'India vs Australia — 1st T20I',
+      teamA: 'IND',
+      teamB: 'AUS',
+      status: 'LIVE',
+      cycle: 1,
+      currentInnings: 1,
+      currentOver: 0,
+      lastSeq: 0,
+    },
+  });
+}
+
+async function seedDemoData(prisma) {
   const adminPasswordHash = await bcrypt.hash(
     process.env.SEED_ADMIN_PASSWORD || 'admin123',
     SALT_ROUNDS
@@ -45,33 +62,31 @@ async function main() {
     },
   });
 
-  const demoMatch = await prisma.match.upsert({
-    where: { id: 'demo' },
-    update: {},
-    create: {
-      id: 'demo',
-      title: 'India vs Australia — 1st T20I',
-      teamA: 'IND',
-      teamB: 'AUS',
-      status: 'LIVE',
-      currentInnings: 1,
-      currentOver: 0,
-      lastSeq: 0,
-    },
-  });
+  const demoMatch = await ensureDemoMatch(prisma);
 
-  console.log('Seed completed:', {
-    admin: { id: admin.id, email: admin.email, role: admin.role },
-    fan: { id: fan.id, email: fan.email, role: fan.role },
-    match: { id: demoMatch.id, title: demoMatch.title, status: demoMatch.status },
-  });
+  return { admin, fan, demoMatch };
 }
 
-main()
-  .catch((err) => {
-    console.error('Seed failed:', err);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  seedDemoData(prisma)
+    .then(({ admin, fan, demoMatch }) => {
+      console.log('Seed completed:', {
+        admin: { id: admin.id, email: admin.email, role: admin.role },
+        fan: { id: fan.id, email: fan.email, role: fan.role },
+        match: { id: demoMatch.id, title: demoMatch.title, status: demoMatch.status },
+      });
+    })
+    .catch((err) => {
+      console.error('Seed failed:', err);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}
+
+module.exports = {
+  ensureDemoMatch,
+  seedDemoData,
+};

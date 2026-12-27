@@ -1,9 +1,7 @@
 const express = require('express');
-const bcrypt = require('bcrypt');
-const prisma = require('../lib/prisma');
+const bcrypt = require('bcryptjs');
 const { signToken } = require('../middleware/auth');
 
-const router = express.Router();
 const SALT_ROUNDS = 10;
 
 function formatUser(user) {
@@ -15,7 +13,10 @@ function formatUser(user) {
   };
 }
 
-router.post('/signup', async (req, res, next) => {
+function createAuthRouter(prisma) {
+  const router = express.Router();
+
+  router.post('/signup', async (req, res, next) => {
   try {
     const { email, password, name } = req.body || {};
 
@@ -98,6 +99,9 @@ router.post('/login', async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
-});
+  });
 
-module.exports = router;
+  return router;
+}
+
+module.exports = createAuthRouter;
