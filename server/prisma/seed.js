@@ -175,7 +175,10 @@ async function seedDemoData(prisma) {
   // 3. Fully COMPLETED 5-over match: Mumbai vs Chennai — IPL Classic
   // MI: 55/2 (5.0 ov) | CSK: 49/3 (5.0 ov) -> MI won by 6 runs
   const existingMiCsk = await prisma.match.findUnique({ where: { id: 'mi-csk-t20' } });
-  if (existingMiCsk && existingMiCsk.status !== 'COMPLETED') {
+  const existingMiCskBalls = existingMiCsk
+    ? await prisma.ball.count({ where: { matchId: 'mi-csk-t20' } })
+    : 0;
+  if (existingMiCsk && (existingMiCsk.status !== 'COMPLETED' || existingMiCskBalls === 0)) {
     await prisma.ball.deleteMany({ where: { matchId: 'mi-csk-t20' } });
     await prisma.match.delete({ where: { id: 'mi-csk-t20' } });
   }
