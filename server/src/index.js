@@ -24,7 +24,11 @@ async function startServer() {
 
   server.listen(PORT, () => {
     console.log(`Krikbuzz Live server listening on http://localhost:${PORT}`);
-    simulator.startDemoLoop(2500);
+    if (process.env.ENABLE_SIMULATOR !== 'false') {
+      simulator.startDemoLoop(2500);
+    } else {
+      console.log('[boot] Demo simulator disabled (ENABLE_SIMULATOR=false)');
+    }
   });
 
   return { server, wsHub, simulator, prisma };

@@ -3,9 +3,16 @@ const PROFANITY_PATTERNS = [
   /\b(f+u+c+k+|s+h+i+t+|b+i+t+c+h+)\b/i,
 ];
 
+const COMMENTARY_COOLDOWN_MS = 8000;
+let lastCommentaryLlmCallAt = 0;
+
 function getLlmConfig() {
   if (process.env.GEMINI_API_KEY) {
-    return { provider: 'gemini', apiKey: process.env.GEMINI_API_KEY };
+    return {
+      provider: 'gemini',
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    };
   }
   if (process.env.GROQ_API_KEY) {
     return { provider: 'groq', apiKey: process.env.GROQ_API_KEY };
@@ -19,9 +26,9 @@ async function callLlm(prompt, { maxTokens = 160, temperature = 0.2 } = {}) {
 
   try {
     if (cfg.provider === 'gemini') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-        cfg.apiKey
-      )}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        cfg.model
+      )}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -91,11 +98,13 @@ function deterministicBallCommentary(ball) {
 }
 
 /**
- * Generate a 1-line commentary string for a ball (LLM if configured, deterministic fallback otherwise).
+ * Generate a 1-line commentary string for a ball (LLM if configured and outside 8s cooldown, deterministic fallback otherwise).
  */
 async function generateBallCommentary(ball) {
   const cfg = getLlmConfig();
-  if (cfg) {
+  const now = Date.now();
+  if (cfg && now - lastCommentaryLlmCallAt >= COMMENTARY_COOLDOWN_MS) {
+    lastCommentaryLlmCallAt = now;
     const prompt = `Write one punchy, 1-sentence cricket commentary line (max 20 words) for this delivery JSON. Do not invent player names or scores.\n${JSON.stringify(
       {
         over: `${ball.over}.${ball.ballInOver}`,

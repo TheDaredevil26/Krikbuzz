@@ -11,12 +11,18 @@ function createWsHub(prisma) {
   if (process.env.REDIS_URL) {
     try {
       const Redis = require('ioredis');
-      redisPub = new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
-      redisSub = new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+      const isTls = process.env.REDIS_URL.startsWith('rediss://');
+      const baseRedisOpts = {
+        lazyConnect: true,
+        ...(isTls ? { tls: {} } : {}),
+      };
+      redisPub = new Redis(process.env.REDIS_URL, { ...baseRedisOpts, maxRetriesPerRequest: 1 });
+      redisSub = new Redis(process.env.REDIS_URL, { ...baseRedisOpts, maxRetriesPerRequest: null });
       redisPub.on('error', (err) => console.warn('[wsHub] Redis pub error:', err.message));
       redisSub.on('error', (err) => console.warn('[wsHub] Redis sub error:', err.message));
 
       redisSub.on('ready', () => {
+        console.log('[wsHub] Redis Pub/Sub connected');
         redisSub.psubscribe('krikbuzz:match:*').catch((err) => {
           console.warn('[wsHub] Redis psubscribe failed:', err.message);
         });
